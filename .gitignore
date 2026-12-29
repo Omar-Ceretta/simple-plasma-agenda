@@ -2,3 +2,6 @@
 *.plasmoid
 .DS_Store
 *~
+
+/contents/bin/
+/build/

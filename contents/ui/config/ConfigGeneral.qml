@@ -17,8 +17,8 @@ ColumnLayout {
     property int cfg_firstDayOfWeekDefault: 1
     property int cfg_lookaheadDays: 7
     property int cfg_lookaheadDaysDefault: 7
-    property alias cfg_autoSyncGoogle: autoSyncCheck.checked
-    property bool cfg_autoSyncGoogleDefault: true
+    property bool cfg_autoSyncGoogle: false
+    property bool cfg_autoSyncGoogleDefault: false
     property int cfg_styleMode: 1
     property int cfg_styleModeDefault: 1
     property int cfg_appearance: 2
@@ -37,6 +37,8 @@ ColumnLayout {
     property bool cfg_showWeekDividersDefault: true
     property bool cfg_highlightTemporalEvents: true
     property bool cfg_highlightTemporalEventsDefault: true
+    property bool cfg_upcomingSoundAlert: false
+    property bool cfg_upcomingSoundAlertDefault: false
     property var cfg_enabledCalendarPlugins: ["pimevents"]
     property var cfg_enabledCalendarPluginsDefault: ["pimevents"]
 
@@ -72,12 +74,6 @@ ColumnLayout {
         }
     }
 
-    CheckBox {
-        id: autoSyncCheck
-        Layout.fillWidth: true
-        text: i18nd(root.trDomain, "Force Google Calendar synchronization through Akonadi every 5 minutes")
-    }
-
     Kirigami.Separator { Layout.fillWidth: true }
 
     Kirigami.Heading {
@@ -92,7 +88,15 @@ ColumnLayout {
         Layout.rightMargin: Kirigami.Units.largeSpacing
         visible: true
         type: Kirigami.MessageType.Information
-        text: i18nd(root.trDomain, "Simple Plasma Agenda displays calendars exposed by KDE PIM/Akonadi. To change which calendars are shown, run the installer again with --calendars.")
+        text: i18nd(root.trDomain, "Direct Akonadi access, independent of the Plasma events plugin. The existing KDE PIM selection is respected.")
+    }
+
+    Label {
+        Layout.fillWidth: true
+        Layout.leftMargin: Kirigami.Units.largeSpacing
+        Layout.rightMargin: Kirigami.Units.largeSpacing
+        wrapMode: Text.WordWrap
+        text: i18nd(root.trDomain, "To choose calendars, use the PIM events configuration of the Plasma clock or run scripts/install.sh --calendars. Changes are read automatically on the next refresh.")
     }
 
     Label {

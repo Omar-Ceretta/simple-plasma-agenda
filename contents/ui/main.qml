@@ -3,7 +3,6 @@ import QtQuick.Layouts
 import org.kde.plasma.plasmoid
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasma5support as Plasma5Support
-import org.kde.plasma.workspace.calendar 2.0 as PlasmaCalendar
 import org.kde.kirigami as Kirigami
 import "components"
 import "widget"
@@ -32,28 +31,20 @@ PlasmoidItem {
     // First day of week: 0 = Sunday, 1 = Monday
     readonly property int firstDow: plasmoid.configuration.firstDayOfWeek
 
-    onViewYearChanged: {
-        _syncCalendarBackends();
-        _scheduleRebuildEvents();
-    }
-    onViewMonthChanged: {
-        _syncCalendarBackends();
-        _scheduleRebuildEvents();
-    }
     onFirstDowChanged: _scheduleRebuildEvents()
     Component.onCompleted: {
         scheduleNextMidnight();
-        // Delay initial event load so all three Calendar backends finish their
-        // Component.onCompleted (setPluginsManager + goToYearAndMonth) first.
+        nativeInitialized = true;
         initialLoadTimer.start();
-        if (plasmoid.configuration.autoSyncGoogle) initialRemoteSyncTimer.start();
+        startupRetryTimer.start();
+        // Sync Google automatica disabilitata: usare il pulsante manuale.
     }
 
     Timer {
         id: initialLoadTimer
-        interval: 500
+        interval: 1000
         repeat: false
-        onTriggered: root._scheduleRebuildEvents()
+        onTriggered: root._requestNativeRead()
     }
 
     // Refresh only the visual "past" state of event cards. This timer does not
@@ -64,7 +55,15 @@ PlasmoidItem {
         interval: 60000
         repeat: true
         running: true
-        onTriggered: root.currentTimeMs = Date.now()
+        onTriggered: {
+            const nowMs = Date.now();
+            root._checkUpcomingSound(root.currentTimeMs, nowMs);
+            root.currentTimeMs = nowMs;
+            // Also handle wake-up across midnight.
+            const now = new Date(nowMs);
+            if (root._localDateKey(now) !== root._localDateKey(root.today))
+                root._rollDate(now);
+        }
     }
 
     // Midnight rollover
@@ -72,15 +71,19 @@ PlasmoidItem {
         id: midnightTimer
         repeat: false
         onTriggered: {
-            const n = new Date();
-            root.today = n;
-            if (n.getFullYear() !== root.viewYear)
-                root.viewYear = n.getFullYear();
-            if (n.getMonth() !== root.viewMonth)
-                root.viewMonth = n.getMonth();
-            root.scheduleNextMidnight();
-            root._scheduleRebuildEvents();
+            root._rollDate(new Date());
         }
+    }
+    function _rollDate(n) {
+        today = n;
+        _soundedUpcomingEvents = ({});
+        viewYear = n.getFullYear();
+        viewMonth = n.getMonth();
+        nativeEvents = ({});
+        nativeStatus = "loading";
+        _scheduleRebuildEvents();
+        scheduleNextMidnight();
+        _requestNativeRead();
     }
     function scheduleNextMidnight() {
         const now = new Date();
@@ -92,90 +95,168 @@ PlasmoidItem {
     // --- Event lookahead / visual grouping ---
     readonly property int effectiveLookahead: plasmoid.configuration.lookaheadDays
     readonly property bool showWeekDividers: plasmoid.configuration.showWeekDividers
-    onEffectiveLookaheadChanged: _scheduleRebuildEvents()
+    onEffectiveLookaheadChanged: {
+        if (nativeInitialized) {
+            nativeEvents = ({});
+            nativeStatus = "loading";
+            _scheduleRebuildEvents();
+            _requestNativeRead();
+        }
+    }
     onShowWeekDividersChanged: _scheduleRebuildEvents()
 
-    // --- Plasma Calendar backends ---
-    PlasmaCalendar.EventPluginsManager {
-        id: eventPluginsManager
-        enabledPlugins: plasmoid.configuration.enabledCalendarPlugins
-        onPluginsChanged: {
-            // Plugins take a moment to load and push data into the backends.
-            // Use the longer initialLoadTimer so we don't query before data arrives.
-            initialLoadTimer.restart();
+    // --- Native, independent Akonadi calendar reader ---
+    // No EventPluginsManager, DaysModel or pimevents.so is instantiated here.
+    property bool nativeInitialized: false
+    property bool nativeReadInProgress: false
+    property bool nativeReadAgain: false
+    property string nativeStatus: "loading"
+    property string nativeCommand: ""
+    property int nativeRequestSerial: 0
+    property var nativeEvents: ({})
+    property string nativeLastSnapshot: ""
+
+    function _localDateKey(d) {
+        return String(d.getFullYear()) + "-" + String(d.getMonth() + 1).padStart(2, "0")
+             + "-" + String(d.getDate()).padStart(2, "0");
+    }
+
+    function _nativeReaderPath() {
+        var url = Qt.resolvedUrl("../bin/simple-agenda-reader").toString();
+        if (url.indexOf("file://") === 0) url = url.substring(7);
+        try { return decodeURIComponent(url); } catch (e) { return url; }
+    }
+
+    function _requestNativeRead() {
+        if (!nativeInitialized) return;
+        if (nativeReadInProgress) {
+            nativeReadAgain = true;
+            return;
+        }
+        nativeReadAgain = false;
+        nativeReadInProgress = true;
+        nativeRequestSerial += 1;
+        nativeCommand = "timeout -k 3s 30s " + _shellQuote(_nativeReaderPath())
+                      + " --days " + Math.max(1, Math.min(28, effectiveLookahead))
+                      + " --request " + Date.now() + "-" + nativeRequestSerial;
+        nativeReader.connectSource(nativeCommand);
+    }
+
+    function _finishNativeRead(source, data) {
+        if (source !== nativeCommand) return;
+        nativeReadInProgress = false;
+        nativeCommand = "";
+        var valid = false;
+        var errorText = data["stderr"] ? data["stderr"].toString() : "";
+        var status = "error";
+        if (data["exit code"] === 126 || data["exit code"] === 127)
+            status = "missing";
+        else if (errorText.indexOf("calendar-selection-") >= 0)
+            status = "selection";
+        else if (data["exit code"] === 0) {
+            try {
+                var response = JSON.parse(String(data["stdout"]));
+                if (response.schema !== 1 || !Array.isArray(response.events)
+                        || !Array.isArray(response.collections)
+                        || response.collections.length === 0)
+                    throw new Error("invalid response");
+                if (response.first !== _localDateKey(today) || response.days !== effectiveLookahead) {
+                    // Date/settings changed while the independent process was running.
+                    nativeReadAgain = true;
+                    status = "loading";
+                } else {
+                    var next = {};
+                    var selected = response.collections;
+                    for (var i = 0; i < response.events.length; ++i) {
+                        var ev = response.events[i];
+                        if (selected.indexOf(ev.collectionId) < 0
+                                || typeof ev.title !== "string"
+                                || typeof ev.uid !== "string"
+                                || typeof ev.isAllDay !== "boolean"
+                                || typeof ev.startMs !== "number" || !isFinite(ev.startMs)
+                                || typeof ev.endMs !== "number" || !isFinite(ev.endMs)
+                                || !/^\d{4}-\d{2}-\d{2}$/.test(ev.day))
+                            throw new Error("invalid occurrence");
+                        ev.startDateTime = new Date(ev.startMs);
+                        ev.endDateTime = new Date(ev.endMs);
+                        if (!next[ev.day]) next[ev.day] = [];
+                        next[ev.day].push(ev);
+                    }
+                    var snapshot = String(data["stdout"]);
+                    // Avoid resetting the ListView during routine unchanged polls.
+                    if (nativeStatus !== "ready" || snapshot !== nativeLastSnapshot) {
+                        nativeEvents = next;
+                        nativeLastSnapshot = snapshot;
+                        _scheduleRebuildEvents();
+                    }
+                    valid = true;
+                    status = "ready";
+                }
+            } catch (e) { status = "error"; }
+        }
+        nativeStatus = status;
+        if (valid) nativeErrorRetry.stop();
+        if (!valid) {
+            // Do not display obsolete calendars if the collection selection changed.
+            nativeEvents = ({});
+            nativeLastSnapshot = "";
+            _scheduleRebuildEvents();
+        }
+        if (nativeReadAgain) {
+            nativeReadAgain = false;
+            nativeReadFollowup.restart();
+        } else if (status === "error") {
+            nativeErrorRetry.restart();
         }
     }
 
-    // Current-month backend; viewYear/viewMonth keep the three event backends aligned
-    PlasmaCalendar.Calendar {
-        id: calendarBackend
-        days: 7
-        weeks: 6
-        firstDayOfWeek: root.firstDow
-        today: root.today
-        Component.onCompleted: {
-            daysModel.setPluginsManager(eventPluginsManager);
+    Plasma5Support.DataSource {
+        id: nativeReader
+        engine: "executable"
+        connectedSources: []
+        onNewData: function(source, data) {
+            if (data["exit code"] === undefined) return;
+            disconnectSource(source);
+            root._finishNativeRead(source, data);
         }
     }
 
-    // Next-month backend for lookahead spanning the month boundary
-    PlasmaCalendar.Calendar {
-        id: nextMonthBackend
-        days: 7
-        weeks: 6
-        firstDayOfWeek: root.firstDow
-        today: root.today
-        Component.onCompleted: {
-            daysModel.setPluginsManager(eventPluginsManager);
-            var d = new Date(root.viewYear, root.viewMonth + 1, 1);
-            goToYearAndMonth(d.getFullYear(), d.getMonth() + 1);
+    Timer {
+        id: nativeReadFollowup
+        interval: 250
+        repeat: false
+        onTriggered: root._requestNativeRead()
+    }
+
+    // Retry even after a successful-but-empty early snapshot: Akonadi may still
+    // be populating its local cache when the desktop first appears.
+    Timer {
+        id: startupRetryTimer
+        property int attempts: 0
+        interval: 8000
+        repeat: true
+        onTriggered: {
+            root._requestNativeRead();
+            attempts += 1;
+            if (attempts >= 3) stop();
         }
     }
-
-    // Third backend retained to preserve the proven month-spanning backend structure.
-    // Even with the current 28-day maximum it is normally not queried, but keeping
-    // the proven backend arrangement avoids unnecessary PIM-side changes.
-    PlasmaCalendar.Calendar {
-        id: thirdMonthBackend
-        days: 7
-        weeks: 6
-        firstDayOfWeek: root.firstDow
-        today: root.today
-        Component.onCompleted: {
-            daysModel.setPluginsManager(eventPluginsManager);
-            var d = new Date(root.viewYear, root.viewMonth + 2, 1);
-            goToYearAndMonth(d.getFullYear(), d.getMonth() + 1);
-        }
+    Timer {
+        id: nativeErrorRetry
+        interval: 15000
+        repeat: false
+        onTriggered: root._requestNativeRead()
+    }
+    Timer {
+        id: nativePollTimer
+        interval: 60000
+        repeat: true
+        running: root.nativeInitialized
+        onTriggered: root._requestNativeRead()
     }
 
-    function _syncCalendarBackends() {
-        var d1 = new Date(viewYear, viewMonth + 1, 1);
-        nextMonthBackend.goToYearAndMonth(d1.getFullYear(), d1.getMonth() + 1);
-        var d2 = new Date(viewYear, viewMonth + 2, 1);
-        thirdMonthBackend.goToYearAndMonth(d2.getFullYear(), d2.getMonth() + 1);
-    }
-
-    // Pick the right DaysModel for a given date
-    function _daysModelForDate(d) {
-        var m = d.getMonth();
-        var y = d.getFullYear();
-        if (y === viewYear && m === viewMonth) return calendarBackend.daysModel;
-        var nextD = new Date(viewYear, viewMonth + 1, 1);
-        if (y === nextD.getFullYear() && m === nextD.getMonth()) return nextMonthBackend.daysModel;
-        return thirdMonthBackend.daysModel;
-    }
-
-    Connections {
-        target: calendarBackend.daysModel
-        function onAgendaUpdated() { root._scheduleRebuildEvents(); }
-    }
-    Connections {
-        target: nextMonthBackend.daysModel
-        function onAgendaUpdated() { root._scheduleRebuildEvents(); }
-    }
-    Connections {
-        target: thirdMonthBackend.daysModel
-        function onAgendaUpdated() { root._scheduleRebuildEvents(); }
+    function _eventsForDate(d) {
+        return nativeEvents[_localDateKey(d)] || [];
     }
 
     // Debounce rapid re-build signals
@@ -194,8 +275,85 @@ PlasmoidItem {
         id: eventsModel
     }
 
+    // --- Optional imminent-event sound ---
+    // The alert is deliberately sound-only: no popup, no repeated alarm and no
+    // all-day events. It fires only when this running plasmoid actually crosses
+    // the T-15 minute threshold, so starting/reloading Plasma inside that window
+    // never produces a catch-up chime. The bundled WAV is intentionally quiet.
+    property var _soundedUpcomingEvents: ({})
+    readonly property int _upcomingLeadMs: 15 * 60 * 1000
+    readonly property int _upcomingTickToleranceMs: 90 * 1000
+
+    Plasma5Support.DataSource {
+        id: alertSoundRunner
+        engine: "executable"
+        connectedSources: []
+
+        onNewData: function(source, data) {
+            disconnectSource(source);
+        }
+    }
+
+    function _shellQuote(value) {
+        return "'" + String(value).replace(/'/g, "'\"'\"'") + "'";
+    }
+
+    function _eventSoonSoundPath() {
+        var url = Qt.resolvedUrl("../sounds/event-soon.wav").toString();
+        if (url.indexOf("file://") === 0) url = url.substring(7);
+        try {
+            return decodeURIComponent(url);
+        } catch (e) {
+            return url;
+        }
+    }
+
+    function _playUpcomingSound() {
+        var path = _eventSoonSoundPath();
+        if (path.length === 0) return;
+
+        var fileArg = _shellQuote(path);
+        // Modern Plasma desktops normally use PipeWire; keep small fallbacks for
+        // PulseAudio/ALSA sessions without making any of them a hard dependency.
+        var script = "if command -v pw-play >/dev/null 2>&1; then "
+                   + "exec pw-play " + fileArg + " >/dev/null 2>&1; "
+                   + "elif command -v paplay >/dev/null 2>&1; then "
+                   + "exec paplay " + fileArg + " >/dev/null 2>&1; "
+                   + "elif command -v aplay >/dev/null 2>&1; then "
+                   + "exec aplay -q " + fileArg + " >/dev/null 2>&1; fi";
+        alertSoundRunner.connectSource("sh -c " + _shellQuote(script));
+    }
+
+    function _checkUpcomingSound(previousMs, nowMs) {
+        if (!plasmoid.configuration.upcomingSoundAlert) return;
+        if (!(previousMs > 0) || !(nowMs > previousMs)) return;
+
+        var shouldPlay = false;
+        for (var i = 0; i < eventsModel.count; ++i) {
+            var item = eventsModel.get(i);
+            if (item.kind !== "event" || item.isAllDay || !(item.startAt > 0)) continue;
+
+            var threshold = item.startAt - _upcomingLeadMs;
+            // Allow normal timer jitter, but do not play late catch-up sounds after
+            // sleep/resume, a clock jump or a Plasma restart.
+            if (previousMs < threshold
+                    && nowMs >= threshold
+                    && nowMs < item.startAt
+                    && nowMs - threshold <= _upcomingTickToleranceMs) {
+                var key = item.startAt + "|" + item.title;
+                if (!_soundedUpcomingEvents[key]) {
+                    _soundedUpcomingEvents[key] = true;
+                    shouldPlay = true;
+                }
+            }
+        }
+
+        // If several events share the same start time, one chime is enough.
+        if (shouldPlay) _playUpcomingSound();
+    }
+
     // Fallback pill colors by event type when the collection has no color set.
-    // These are matched against EventDataDecorator.eventType (strings from libcalendarplugin.so).
+    // Native reader exposes the same event type strings as the old backend.
     readonly property var _eventTypeColors: ({
         "Event":    "#4B9EFF",   // blue  — calendar events
         "Todo":     "#FF9500",   // orange — tasks / todos
@@ -263,6 +421,10 @@ PlasmoidItem {
     }
 
     function _emptyAgendaText() {
+        if (nativeStatus === "loading") return i18nd(root.trDomain, "Loading events…");
+        if (nativeStatus === "missing") return i18nd(root.trDomain, "Akonadi reader not installed. Run scripts/install.sh.");
+        if (nativeStatus === "selection") return i18nd(root.trDomain, "No calendar configured. Check the KDE PIM selection.");
+        if (nativeStatus === "error") return i18nd(root.trDomain, "Akonadi unavailable. Retrying automatically…");
         if (effectiveLookahead === 1)
             return i18nd(root.trDomain, "No events today.");
         return i18nd(root.trDomain, "No events in the next %1 days.", effectiveLookahead);
@@ -273,14 +435,13 @@ PlasmoidItem {
 
         var now = root.today;
         var todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-        var lookaheadEnd = new Date(todayStart.getTime() + effectiveLookahead * 86400000);
         var seen = {};
         var previousWeekKey = "";
         var addedAnyDay = false;
 
-        for (var d = new Date(todayStart); d < lookaheadEnd; d = new Date(d.getTime() + 86400000)) {
-            var dm = _daysModelForDate(d);
-            var rawEvents = dm.eventsForDate(d);
+        for (var offset = 0; offset < effectiveLookahead; ++offset) {
+            var d = new Date(todayStart.getFullYear(), todayStart.getMonth(), todayStart.getDate() + offset);
+            var rawEvents = _eventsForDate(d);
             if (!rawEvents || rawEvents.length === 0) continue;
 
             // QVariantList → JS array so we can sort.
@@ -297,7 +458,7 @@ PlasmoidItem {
             for (var i = 0; i < events.length; i++) {
                 var ev = events[i];
                 // Deduplicate multi-day events, preserving the original backend behaviour.
-                var key = ev.title + "|" + ev.startDateTime.getTime();
+                var key = ev.collectionId + "|" + ev.uid + "|" + ev.startDateTime.getTime();
                 if (seen[key]) continue;
                 seen[key] = true;
 
@@ -344,8 +505,7 @@ PlasmoidItem {
     }
 
     // --- Open event day in KOrganizer ---
-    // Plasma's EventDataDecorator currently does not expose the source event UID,
-    // so a card click cannot yet open the exact incidence. As a safe fallback we
+    // Keep the original day-opening behavior (rather than changing card actions):
     // ask KOrganizer to show the event's day, then use KWin's own Windows Runner
     // to activate its window. All command parameters are generated/validated here;
     // no event text is ever interpolated into a shell command.
@@ -473,17 +633,33 @@ PlasmoidItem {
     }
 
     // --- Google/Akonadi synchronization ---
-    // We deliberately do not touch PimCalendarsModel or calendar selection.
+    // We deliberately do not change the calendar selection.
     // Instead, we ask every Akonadi Google resource to synchronize through
     // its public D-Bus interface. Use busctl here as well as for the KOrganizer
     // click integration, avoiding distribution-specific qdbus executable names.
     // JSON output keeps the resource list machine-readable across distributions.
-    readonly property string _resourceListCommand: "busctl --user --json=short call org.freedesktop.Akonadi /ResourceManager org.freedesktop.Akonadi.ResourceManager resourceInstances"
+    readonly property string _resourceListCommand: "busctl --user --timeout=10s --json=short call org.freedesktop.Akonadi /ResourceManager org.freedesktop.Akonadi.ResourceManager resourceInstances"
     property var _syncQueue: []
     property string _currentSyncCommand: ""
     property bool remoteSyncInProgress: false
+    property bool manualSyncCooldown: false
     property bool lastRemoteSyncFailed: false
     property date lastRemoteSync: new Date(0)
+
+    Timer {
+        id: manualSyncCooldownTimer
+        interval: 2 * 1000
+        repeat: false
+        onTriggered: root.manualSyncCooldown = false
+    }
+
+    function requestManualRemoteSync() {
+        if (manualSyncCooldown) return;
+        manualSyncCooldown = true;
+        manualSyncCooldownTimer.restart();
+        root._requestNativeRead();
+        root.requestRemoteSync();
+    }
 
     Plasma5Support.DataSource {
         id: commandRunner
@@ -564,7 +740,7 @@ PlasmoidItem {
         }
 
         var resource = _syncQueue.shift();
-        _currentSyncCommand = "busctl --user --quiet call org.freedesktop.Akonadi.Resource." + resource
+        _currentSyncCommand = "busctl --user --timeout=10s --quiet call org.freedesktop.Akonadi.Resource." + resource
                             + " / org.freedesktop.Akonadi.Resource synchronize";
         commandRunner.connectSource(_currentSyncCommand);
     }
@@ -574,8 +750,8 @@ PlasmoidItem {
         lastRemoteSync = new Date();
         _currentSyncCommand = "";
         // D-Bus acknowledge is immediate; the actual network synchronization
-        // finishes asynchronously. agendaUpdated normally rebuilds the model,
-        // and this delayed pass is a harmless fallback.
+        // finishes asynchronously. Re-read locally after a short delay, then
+        // keep the normal periodic local polling.
         postRemoteSyncRefresh.restart();
     }
 
@@ -584,10 +760,10 @@ PlasmoidItem {
     // startup can race Akonadi resource activation on some distributions.
     Timer {
         id: initialRemoteSyncTimer
-        interval: 20 * 1000
+        interval: 60 * 1000
         repeat: false
         onTriggered: {
-            if (plasmoid.configuration.autoSyncGoogle) root.requestRemoteSync();
+            root.requestRemoteSync();
         }
     }
 
@@ -595,7 +771,7 @@ PlasmoidItem {
         id: remoteSyncTimer
         interval: 5 * 60 * 1000
         repeat: true
-        running: plasmoid.configuration.autoSyncGoogle
+        running: false
         onTriggered: root.requestRemoteSync()
     }
 
@@ -603,7 +779,7 @@ PlasmoidItem {
         id: postRemoteSyncRefresh
         interval: 4000
         repeat: false
-        onTriggered: root._scheduleRebuildEvents()
+        onTriggered: root._requestNativeRead()
     }
 
     fullRepresentation: Item {
@@ -706,21 +882,21 @@ PlasmoidItem {
                 anchors.verticalCenterOffset: -Math.round(separator.height / 2)
                 width: refreshIcon.width + 12
                 height: refreshIcon.height + 12
-                enabled: !root.remoteSyncInProgress
+                enabled: !root.manualSyncCooldown
                 activeFocusOnTab: enabled
 
                 Accessible.role: Accessible.Button
-                Accessible.name: i18nd(root.trDomain, "Synchronize Google calendars")
+                Accessible.name: i18nd(root.trDomain, "Refresh agenda")
                 Accessible.focusable: enabled
                 Accessible.focused: activeFocus
                 Accessible.onPressAction: {
-                    if (refreshButton.enabled) root.requestRemoteSync();
+                    if (refreshButton.enabled) root.requestManualRemoteSync();
                 }
 
                 Keys.onPressed: function(event) {
                     if (refreshButton.enabled
                             && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space)) {
-                        root.requestRemoteSync();
+                        root.requestManualRemoteSync();
                         event.accepted = true;
                     }
                 }
@@ -742,7 +918,7 @@ PlasmoidItem {
                     source: "view-refresh"
                     isMask: true
                     color: colors.foreground
-                    opacity: root.lastRemoteSyncFailed ? 0.80 : (refreshMouse.containsMouse ? 0.95 : 0.42)
+                    opacity: (root.lastRemoteSyncFailed || root.nativeStatus === "error") ? 0.80 : (refreshMouse.containsMouse ? 0.95 : 0.42)
 
                     RotationAnimator {
                         target: refreshIcon
@@ -750,13 +926,17 @@ PlasmoidItem {
                         to: 360
                         duration: 900
                         loops: Animation.Infinite
-                        running: root.remoteSyncInProgress
+                        running: root.remoteSyncInProgress || root.nativeReadInProgress
                     }
                 }
 
                 PlasmaCore.ToolTipArea {
                     anchors.fill: parent
-                    mainText: i18nd(root.trDomain, "Synchronize Google calendars")
+                    mainText: i18nd(root.trDomain, "Refresh agenda")
+                    subText: root.nativeStatus === "error" ? i18nd(root.trDomain, "Akonadi read failed")
+                           : root.lastRemoteSyncFailed ? i18nd(root.trDomain, "Google synchronization failed")
+                           : root.nativeReadInProgress ? i18nd(root.trDomain, "Reading events…")
+                           : ""
 
                     MouseArea {
                         id: refreshMouse
@@ -764,7 +944,7 @@ PlasmoidItem {
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         enabled: refreshButton.enabled
-                        onClicked: root.requestRemoteSync()
+                        onClicked: root.requestManualRemoteSync()
                     }
                 }
             }
