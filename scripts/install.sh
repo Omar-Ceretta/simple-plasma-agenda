@@ -2,9 +2,6 @@
 set -euo pipefail
 
 APP_ID="com.simple.plasma.agenda"
-REPO_SLUG="Omar-Ceretta/simple-plasma-agenda"
-DEFAULT_WIDGET_URL="https://github.com/${REPO_SLUG}/releases/latest/download/Simple-Plasma-Agenda.plasmoid"
-WIDGET_URL="${SPA_PLASMOID_URL:-$DEFAULT_WIDGET_URL}"
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "$SCRIPT_DIR/.." && pwd)"
@@ -49,18 +46,18 @@ Usage:
   ./scripts/install.sh --calendars
   ./scripts/install.sh --help
 
-The same script can also be downloaded and run standalone.
+Run from a complete source checkout or extracted source archive.
 
 Modes:
   (default)  Run the 5-step assisted setup: check the system, prepare KDE
              PIM/Akonadi, open KOrganizer for calendar setup, select the
-             calendars for pimevents, then install/update the widget.
+             calendars, then build the native reader and install/update the widget.
   --check    Read-only preflight report.
-  --deps     Check and, if needed, offer to install KDE PIM/Akonadi only.
-  --widget     Install/update only the widget. From a repository checkout it
-               uses local files; standalone it downloads the latest release asset.
+  --deps     Check and, if needed, offer to install KDE PIM/Akonadi and native build dependencies.
+  --widget     Build and install/update using the existing calendar selection.
+               Requires a complete source checkout or archive.
   --calendars  Open the temporary Akonadi calendar selector and update the global
-               pimevents calendar list used by Simple Plasma Agenda.
+               KDE PIM calendar list used by Simple Plasma Agenda and the clock.
 
 The script never configures calendar accounts, passwords or credentials.
 Calendar selection is performed locally from Akonadi collection metadata only.
@@ -121,16 +118,29 @@ detect_package_manager() {
 
 package_list() {
     case "$PKG_MANAGER" in
-        dnf|apt)
-            printf '%s\n' "akonadi-server kdepim-runtime kdepim-addons korganizer"
-            ;;
-        pacman|zypper)
-            printf '%s\n' "akonadi kdepim-runtime kdepim-addons korganizer"
-            ;;
-        *)
-            die "Internal error: unsupported package manager '$PKG_MANAGER'."
-            ;;
+        dnf) echo "akonadi-server kdepim-runtime kdepim-addons korganizer cmake gcc-c++ make qt6-qtbase-devel kf6-kconfig-devel kf6-kcalendarcore-devel akonadi-server-devel" ;;
+        apt) echo "akonadi-server kdepim-runtime kdepim-addons korganizer cmake build-essential qt6-base-dev libkf6config-dev libkf6calendarcore-dev libakonadi-dev" ;;
+        pacman) echo "akonadi kdepim-runtime kdepim-addons korganizer cmake gcc make qt6-base kconfig kcalendarcore" ;;
+        zypper) echo "akonadi kdepim-runtime kdepim-addons korganizer cmake gcc-c++ make qt6-base-devel kf6-kconfig-devel kf6-kcalendarcore-devel akonadi-devel" ;;
+        *) die "Unsupported package manager: $PKG_MANAGER" ;;
     esac
+}
+
+missing_packages() {
+    local package
+    for package in $(package_list); do
+        case "$PKG_MANAGER" in
+            dnf|zypper) rpm -q "$package" >/dev/null 2>&1 || printf '%s ' "$package" ;;
+            apt) [[ "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || true)" == installed ]] || printf '%s ' "$package" ;;
+            pacman) pacman -Q "$package" >/dev/null 2>&1 || printf '%s ' "$package" ;;
+        esac
+    done
+    return 0
+}
+
+require_source() {
+    [[ -f "$REPO_ROOT/native/CMakeLists.txt" && -f "$REPO_ROOT/native/reader.cpp" && -f "$REPO_ROOT/metadata.json" && -d "$REPO_ROOT/contents" ]] ||
+        die "Complete source required. Download the GitHub source ZIP or clone https://github.com/Omar-Ceretta/simple-plasma-agenda."
 }
 
 find_pimevents() {
@@ -218,6 +228,9 @@ check_system() {
     printf '\nSimple Plasma Agenda — preflight\n'
     printf '%-24s %s\n' "Distribution:" "$OS_NAME"
     printf '%-24s %s\n' "Package manager:" "$PKG_MANAGER"
+    local missing
+    missing="$(missing_packages)"
+    printf '%-24s %s\n' "Missing packages:" "${missing:-none}"
 
     if command -v plasmashell >/dev/null 2>&1; then
         printf '%-24s %s\n' "Plasma:" "$(plasmashell --version 2>/dev/null | head -n 1 || true)"
@@ -469,7 +482,7 @@ install_dependencies() {
         return 2
     fi
 
-    log "Installing KDE PIM/Akonadi dependencies"
+    log "Installing KDE PIM/Akonadi and native build dependencies"
     # Intentional word splitting: package_list returns trusted literal package names.
     # shellcheck disable=SC2086
     case "$PKG_MANAGER" in
@@ -517,11 +530,12 @@ ensure_dependencies() {
         die "busctl is missing. It is required by Simple Agenda's refresh and KOrganizer integration."
     fi
 
-    if pim_components_present; then
-        log "KDE PIM/Akonadi and pimevents are already available; no system packages need to be installed."
+    if pim_components_present && [[ -z "$(missing_packages)" ]]; then
+        log "KDE PIM/Akonadi and native build dependencies are already available."
     else
         install_dependencies || return $?
         hash -r
+        [[ -z "$(missing_packages)" ]] || die "Some required packages are still missing: $(missing_packages)"
     fi
 
     if ! pim_components_present; then
@@ -555,7 +569,7 @@ The automatic Akonadi calendar selector could not be started on this system.
 No calendar selection was changed.
 
 Check the reported prerequisites, then retry calendar selection with:
-  install.sh --calendars
+  ./scripts/install.sh --calendars
 FALLBACK
 }
 
@@ -873,25 +887,8 @@ reload_plasma_shell() {
 
 apply_pimevents_selection_runtime() {
     [[ $PIMEVENTS_SELECTION_CHANGED -eq 1 ]] || return 0
-
-    cat <<'RELOAD'
-
-Plasma needs a quick reload to apply the new calendar selection.
-Your open applications will stay open; the desktop and panel may disappear for a moment.
-RELOAD
-
-    if ! confirm_default_yes "Reload Plasma now?"; then
-        warn "The selection is saved, but it will take effect after the next Plasma login/restart."
-        return 0
-    fi
-
-    if reload_plasma_shell; then
-        printf '%s✓%s Plasma reloaded.\n' "$COLOR_GREEN" "$COLOR_RESET"
-        return 0
-    fi
-
-    warn "Plasma could not be reloaded automatically. The saved selection will take effect after the next login/restart."
-    return 0
+    log "Selection saved. Simple Plasma Agenda reads it on its next local update."
+    printf 'The Plasma clock may require a reload to see the new selection.\n'
 }
 
 find_package_dir() {
@@ -921,48 +918,51 @@ stage_package() {
     printf '%s\n' "$staged"
 }
 
-download_file() {
-    local url="$1" output="$2"
-
-    if command -v curl >/dev/null 2>&1; then
-        curl -fL --retry 2 --connect-timeout 15 -o "$output" "$url"
-    elif command -v wget >/dev/null 2>&1; then
-        wget -O "$output" "$url"
-    else
-        die "Neither curl nor wget is available. Install one of them or run the installer from a repository checkout."
-    fi
-
-    [[ -s "$output" ]] || die "Downloaded package is empty."
-}
-
-install_widget() {
+install_widget() (
+    set -e
     check_plasma
+    require_source
 
-    local source_dir="" tmp package_path=""
+    local tmp package_path reader result target backup
     tmp="$(mktemp -d)"
-    trap 'rm -rf "$tmp"' RETURN
+    trap 'rm -rf -- "$tmp"' EXIT
 
-    if source_dir="$(find_package_dir "$REPO_ROOT" 2>/dev/null)"; then
-        log "Using widget files from the local repository checkout"
-        package_path="$(stage_package "$source_dir" "$tmp")"
-    else
-        package_path="$tmp/Simple-Plasma-Agenda.plasmoid"
-        log "Downloading the latest Simple Plasma Agenda release"
-        printf 'Source: %s\n' "$WIDGET_URL"
-        download_file "$WIDGET_URL" "$package_path"
+    log "Building the native Akonadi reader for this computer"
+    cmake -S "$REPO_ROOT/native" -B "$tmp/build" -DCMAKE_BUILD_TYPE=Release || die "CMake configuration failed. No widget files changed."
+    cmake --build "$tmp/build" --parallel 2 || die "Native compilation failed. No widget files changed."
+    reader="$tmp/build/simple-agenda-reader"
+    timeout -k 3s 45s "$reader" --self-test || die "Native self-test failed. No widget files changed."
+    result="$(timeout -k 3s 45s "$reader" --check --days 7)" || die "Akonadi check failed. Verify the calendar selection and retry. No widget files changed."
+    printf '%s\n' "$result"
+    [[ "$result" =~ ^AKONADI\ OK\ \| ]] || die "Unexpected Akonadi response."
+    if [[ "$result" =~ Appuntamenti\ nel\ periodo:\ 0$ ]]; then
+        confirm "No events in the next 7 days. Is this expected? Continue installing?" || die "Installation stopped before changing any widget files."
     fi
 
-    if plasmoid_installed; then
-        log "Updating Simple Plasma Agenda"
-        kpackagetool6 -t Plasma/Applet -u "$package_path" || die "Widget update failed. The existing installation was left in place."
+    package_path="$(stage_package "$REPO_ROOT" "$tmp/stage")"
+    install -D -m 755 -- "$reader" "$package_path/contents/bin/simple-agenda-reader"
+    target="${XDG_DATA_HOME:-$HOME/.local/share}/plasma/plasmoids/$APP_ID"
+    if [[ -d "$target" ]]; then
+        backup="${XDG_DATA_HOME:-$HOME/.local/share}/simple-agenda/backups/$APP_ID-$(date +%Y%m%d-%H%M%S)-$$"
+        mkdir -p "$(dirname "$backup")"
+        cp -a -- "$target" "$backup"
+        printf 'Previous widget backup: %s\n' "$backup"
+        kpackagetool6 -t Plasma/Applet -u "$package_path" || die "Widget update failed. Backup: $backup"
+    elif plasmoid_installed; then
+        kpackagetool6 -t Plasma/Applet -u "$package_path" || die "Widget update failed."
     else
-        log "Installing Simple Plasma Agenda"
-        kpackagetool6 -t Plasma/Applet -i "$package_path"
+        kpackagetool6 -t Plasma/Applet -i "$package_path" || die "Widget installation failed."
     fi
-
-    rm -rf "$tmp"
-    trap - RETURN
-}
+    reader="$target/contents/bin/simple-agenda-reader"
+    [[ -x "$reader" ]] || die "Installed reader missing or not executable: $reader"
+    timeout -k 3s 45s "$reader" --self-test || die "Installed reader self-test failed."
+    log "Native reader and widget installed."
+    if confirm_default_yes "Reload Plasma once now to load the new version?"; then
+        reload_plasma_shell || warn "Plasma reload failed. Log out and back in once."
+    else
+        printf 'Log out and back in once to load the new version.\n'
+    fi
+)
 
 print_next_steps() {
     cat <<'NEXT'
@@ -982,13 +982,14 @@ Now add it to your desktop:
 Your agenda is ready.
 
 To change which Akonadi calendars Simple Plasma Agenda receives later, run:
-  install.sh --calendars
-(or ./scripts/install.sh --calendars from a repository checkout).
+  ./scripts/install.sh --calendars
+from the source directory.
 
 NEXT
 }
 
 full_install() {
+    require_source
     printf '\n%sSimple Plasma Agenda — assisted setup%s\n' "$COLOR_BOLD" "$COLOR_RESET"
 
     step 1 5 "Check Plasma and the system"
@@ -998,9 +999,9 @@ full_install() {
     printf 'Detected: %s (%s)\n' "$OS_NAME" "$PKG_MANAGER"
     step_done 1 5 "Plasma/system check complete"
 
-    step 2 5 "Prepare KDE PIM and Akonadi"
+    step 2 5 "Prepare KDE PIM/Akonadi and native build dependencies"
     if ! ensure_dependencies; then
-        return 0
+        return 1
     fi
     start_akonadi
     step_done 2 5 "KDE PIM/Akonadi ready"
@@ -1012,7 +1013,7 @@ full_install() {
     step 4 5 "Choose calendars for Simple Plasma Agenda"
     if ! configure_pimevents_calendars; then
         printf '\nWidget installation skipped because no calendar selection was confirmed.\n'
-        return 0
+        return 1
     fi
     apply_pimevents_selection_runtime
     step_done 4 5 "Calendar selection saved"
@@ -1049,6 +1050,10 @@ main() {
             fi
             ;;
         --widget)
+            require_source
+            ensure_dependencies || return $?
+            start_akonadi
+            [[ -n "$(pimevents_calendar_selection)" ]] || die "Choose calendars first: ./scripts/install.sh --calendars"
             install_widget
             ;;
         --calendars)

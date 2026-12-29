@@ -2,6 +2,14 @@
 
 ## Italiano
 
+### 0.2.23 — 29 dicembre 2026
+
+**PASS (versione pilota):** Fedora KDE 45, Plasma 6.8.4, Qt 6.12.1, KDEPIM 26.12.0. Compilazione del lettore, test automatico, selezione Google già configurata e lettura eventi. Dopo un riavvio del PC, il plasmoide ha mostrato una fase di caricamento e un messaggio di nuovo tentativo Akonadi; gli eventi sono comparsi senza riavviare Plasma.
+
+**Da verificare:** setup integrato, traduzioni dei nuovi stati, installazione da zero / aggiornamento e build/avvio su altre distribuzioni. Sessione di sviluppo senza ambiente KDE: verifiche sintattiche, catalogo traduzioni e confezionamento; simulati con comandi fittizi aggiornamento, backup, arresto in caso di errore di compilazione e rifiuto di un calendario vuoto. Non sostituiscono il test reale.
+
+### Test storici (0.2.22 e precedenti)
+
 Questo file registra solo **test realmente eseguiti**. Le modifiche UI della **0.2.22** sono state validate su Fedora; installer e integrazione KDE PIM/Akonadi sono rimasti invariati rispetto al codice già provato sulle altre distribuzioni.
 
 ### Ambienti provati
@@ -60,6 +68,14 @@ find /usr -type f -path '*/plasmacalendarplugins/pimevents.so' -print 2>/dev/nul
 ---
 
 ## English
+
+### 0.2.23 — 29 December 2026
+
+**PASS (pilot):** Fedora KDE 45, Plasma 6.8.4, Qt 6.12.1, KDEPIM 26.12.0. Reader build, self-test and event reading with an existing Google selection. After a cold reboot, the loading and Akonadi retry states appeared, followed by events without restarting Plasma.
+
+**Pending:** integrated setup, new status translations, clean install / upgrade, build and startup on other distributions. Development environment without KDE: script syntax, translation catalogue and packaging checks, plus mocked update, backup, build failure and empty-calendar refusal. Not a live desktop test.
+
+### Historical tests (0.2.22 and earlier)
 
 This file records only **tests that were actually performed**. The **0.2.22** UI changes were validated on Fedora; the installer and KDE PIM/Akonadi integration remained unchanged from the code already tested on the other distributions.
 

@@ -1,0 +1,13 @@
+cmake_minimum_required(VERSION 3.20)
+project(SimpleAgendaReader VERSION 0.2.23 LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui)
+find_package(KF6Config REQUIRED)
+find_package(KF6CalendarCore REQUIRED)
+find_package(KPim6Akonadi REQUIRED)
+add_executable(simple-agenda-reader reader.cpp)
+target_link_libraries(simple-agenda-reader PRIVATE
+    Qt6::Core Qt6::Gui KF6::ConfigCore KF6::ConfigGui KF6::CalendarCore KPim6::AkonadiCore)
+enable_testing()
+add_test(NAME reader-self-test COMMAND simple-agenda-reader --self-test)

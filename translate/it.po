@@ -1,113 +1,14 @@
 msgid ""
-msgstr ""
-"Project-Id-Version: Simple Plasma Agenda 0.2.22-dev1\n"
-"Language: it\n"
-"MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=UTF-8\n"
-"Content-Transfer-Encoding: 8bit\n"
-"Plural-Forms: nplurals=2; plural=(n != 1);\n"
-
-msgid "Agenda"
-msgstr "Agenda"
-
-msgid "Appearance"
-msgstr "Aspetto"
-
-msgid "Solid uses the selected color scheme. Translucent lets the desktop show through and offers three transparency levels."
-msgstr "Solido usa lo schema di colori selezionato. Traslucido lascia intravedere il desktop e offre tre livelli di trasparenza."
-
-msgid "Background:"
-msgstr "Sfondo:"
-
-msgid "Translucent"
-msgstr "Traslucido"
-
-msgid "Solid"
-msgstr "Solido"
-
-msgid "Transparency:"
-msgstr "Trasparenza:"
-
-msgid "Low"
-msgstr "Bassa"
-
-msgid "Medium"
-msgstr "Media"
-
-msgid "High"
-msgstr "Alta"
-
-msgid "Colors:"
-msgstr "Colori:"
-
-msgid "Dark"
-msgstr "Scuro"
-
-msgid "Light"
-msgstr "Chiaro"
-
-msgid "Follow system"
-msgstr "Segui il sistema"
-
-msgid "Density:"
-msgstr "Densità:"
-
-msgid "Compact"
-msgstr "Compatta"
-
-msgid "Normal"
-msgstr "Normale"
-
-msgid "Airy"
-msgstr "Ariosa"
-
-msgid "Event text size:"
-msgstr "Dimensione testo eventi:"
-
-msgid "Small"
-msgstr "Piccola"
-
-msgid "Large"
-msgstr "Grande"
-
-msgid "Corner radius (px):"
-msgstr "Raggio degli angoli (px):"
-
-msgid "Show title"
-msgstr "Mostra titolo"
-
-msgid "Show weekly dividers"
-msgstr "Mostra separatori settimanali"
-
-msgid "Highlight events starting within 15 minutes or in progress"
-msgstr "Evidenzia gli eventi che iniziano entro 15 minuti o sono in corso"
-
-msgid "First day of week:"
-msgstr "Primo giorno della settimana:"
-
-msgid "Sunday"
-msgstr "Domenica"
-
-msgid "Monday"
-msgstr "Lunedì"
-
-msgid "Show events for:"
-msgstr "Mostra gli eventi per:"
+msgstr "Project-Id-Version: Simple Plasma Agenda 0.2.23\nLanguage: it\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=(n != 1);\n"
 
 msgid "1 day"
 msgstr "1 giorno"
 
-msgid "3 days"
-msgstr "3 giorni"
-
-msgid "5 days"
-msgstr "5 giorni"
-
-msgid "7 days"
-msgstr "7 giorni"
-
 msgid "2 weeks (14 days)"
 msgstr "2 settimane (14 giorni)"
+
+msgid "3 days"
+msgstr "3 giorni"
 
 msgid "3 weeks (21 days)"
 msgstr "3 settimane (21 giorni)"
@@ -115,20 +16,161 @@ msgstr "3 settimane (21 giorni)"
 msgid "4 weeks (28 days)"
 msgstr "4 settimane (28 giorni)"
 
-msgid "Force Google Calendar synchronization through Akonadi every 5 minutes"
-msgstr "Forza la sincronizzazione di Google Calendar tramite Akonadi ogni 5 minuti"
+msgid "5 days"
+msgstr "5 giorni"
+
+msgid "7 days"
+msgstr "7 giorni"
+
+msgid "Agenda"
+msgstr "Agenda"
+
+msgid "Airy"
+msgstr "Ariosa"
+
+msgid "Akonadi read failed"
+msgstr "Lettura Akonadi non riuscita"
+
+msgid "Akonadi reader not installed. Run scripts/install.sh."
+msgstr "Lettore Akonadi non installato. Eseguire install.sh."
+
+msgid "Akonadi unavailable. Retrying automatically…"
+msgstr "Akonadi non disponibile. Nuovo tentativo automatico…"
+
+msgid "All day"
+msgstr "Tutto il giorno"
+
+msgid "Appearance"
+msgstr "Aspetto"
+
+msgid "Background:"
+msgstr "Sfondo:"
 
 msgid "Calendar source"
 msgstr "Fonte del calendario"
 
-msgid "Simple Plasma Agenda displays calendars exposed by KDE PIM/Akonadi. To change which calendars are shown, run the installer again with --calendars."
-msgstr "Simple Plasma Agenda mostra i calendari esposti da KDE PIM/Akonadi. Per cambiare quali calendari visualizzare, esegui di nuovo l'installer con --calendars."
+msgid "Click an event to open it in KOrganizer"
+msgstr "Clicca su un evento per aprirlo in KOrganizer"
+
+msgid "Click an event to open its day in KOrganizer"
+msgstr "Fai clic su un evento per aprire il relativo giorno in KOrganizer"
+
+msgid "Colors:"
+msgstr "Colori:"
+
+msgid "Command to reopen the calendar selector"
+msgstr "Comando per riaprire il selettore dei calendari"
+
+msgid "Compact"
+msgstr "Compatta"
+
+msgid "Corner radius (px):"
+msgstr "Raggio degli angoli (px):"
+
+msgid "Dark"
+msgstr "Scuro"
+
+msgid "Density:"
+msgstr "Densità:"
+
+msgid "Direct Akonadi access, independent of the Plasma events plugin. The existing KDE PIM selection is respected."
+msgstr "Lettura diretta di Akonadi, indipendente dal plugin eventi di Plasma. La selezione KDE PIM esistente viene rispettata."
+
+msgid "Event text size:"
+msgstr "Dimensione testo eventi:"
+
+msgid "First day of week:"
+msgstr "Primo giorno della settimana:"
+
+msgid "Follow system"
+msgstr "Segui il sistema"
+
+msgid "Force Google Calendar synchronization through Akonadi every 5 minutes"
+msgstr "Forza la sincronizzazione di Google Calendar tramite Akonadi ogni 5 minuti"
+
+msgid "Google synchronization failed"
+msgstr "Sincronizzazione Google non riuscita"
+
+msgid "High"
+msgstr "Alta"
+
+msgid "Highlight events starting within 15 minutes or in progress"
+msgstr "Evidenzia gli eventi che iniziano entro 15 minuti o sono in corso"
+
+msgid "Large"
+msgstr "Grande"
+
+msgid "Light"
+msgstr "Chiaro"
+
+msgid "Loading events…"
+msgstr "Caricamento appuntamenti…"
+
+msgid "Low"
+msgstr "Bassa"
+
+msgid "Medium"
+msgstr "Media"
+
+msgid "Monday"
+msgstr "Lunedì"
+
+msgid "No calendar configured. Check the KDE PIM selection."
+msgstr "Nessun calendario configurato. Verificare la selezione KDE PIM."
+
+msgid "No events in the next %1 days."
+msgstr "Nessun impegno nei prossimi %1 giorni."
+
+msgid "No events today."
+msgstr "Nessun impegno per oggi."
+
+msgid "Normal"
+msgstr "Normale"
+
+msgid "Play a subtle sound 15 minutes before timed events"
+msgstr "Riproduci un suono discreto 15 minuti prima degli eventi con orario"
+
+msgid "Reading events…"
+msgstr "Lettura degli appuntamenti…"
+
+msgid "Refresh agenda"
+msgstr "Aggiorna agenda"
+
+msgid "Show events for:"
+msgstr "Mostra gli eventi per:"
+
+msgid "Show title"
+msgstr "Mostra titolo"
+
+msgid "Show weekly dividers"
+msgstr "Mostra separatori settimanali"
+
+msgid "Simple Plasma Agenda displays calendars exposed by KDE PIM/Akonadi."
+msgstr "Simple Plasma Agenda mostra i calendari esposti da KDE PIM/Akonadi."
+
+msgid "Small"
+msgstr "Piccola"
+
+msgid "Solid"
+msgstr "Solido"
+
+msgid "Solid uses the selected color scheme. Translucent lets the desktop show through and offers three transparency levels."
+msgstr "Solido usa lo schema di colori selezionato. Traslucido lascia intravedere il desktop e offre tre livelli di trasparenza."
+
+msgid "Sunday"
+msgstr "Domenica"
+
+msgid "Synchronize Google calendars"
+msgstr "Sincronizza i calendari Google"
 
 msgid "The refresh button forces Akonadi Google resources to synchronize immediately. Other Akonadi sources keep using their own synchronization mechanisms."
 msgstr "Il pulsante di aggiornamento forza la sincronizzazione immediata delle risorse Google di Akonadi. Le altre sorgenti Akonadi continuano a usare i propri meccanismi di sincronizzazione."
 
-msgid "All day"
-msgstr "Tutto il giorno"
+msgid "To change which calendars are shown, from a repository checkout run:"
+msgstr "Per cambiare i calendari visualizzati, dalla cartella del repository esegui:"
+
+msgid "To choose calendars, use the PIM events configuration of the Plasma clock or run scripts/install.sh --calendars. Changes are read automatically on the next refresh."
+msgstr "Per scegliere i calendari, usa la configurazione degli eventi PIM dell’orologio di Plasma oppure esegui scripts/install.sh --calendars. Le modifiche vengono lette automaticamente al successivo aggiornamento."
 
 msgid "Today"
 msgstr "OGGI"
@@ -136,17 +178,8 @@ msgstr "OGGI"
 msgid "Tomorrow"
 msgstr "DOMANI"
 
-msgid "No events today."
-msgstr "Nessun impegno per oggi."
+msgid "Translucent"
+msgstr "Traslucido"
 
-msgid "No events in the next %1 days."
-msgstr "Nessun impegno nei prossimi %1 giorni."
-
-msgid "Click an event to open it in KOrganizer"
-msgstr "Clicca su un evento per aprirlo in KOrganizer"
-
-msgid "Synchronize Google calendars"
-msgstr "Sincronizza i calendari Google"
-
-msgid "Click an event to open its day in KOrganizer"
-msgstr "Fai clic su un evento per aprire il relativo giorno in KOrganizer"
+msgid "Transparency:"
+msgstr "Trasparenza:"

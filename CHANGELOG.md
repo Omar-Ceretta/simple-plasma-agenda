@@ -2,6 +2,15 @@
 
 ## Italiano
 
+### 0.2.23 — 2026-12-29
+
+- Lettore C++ nativo con API Akonadi; filtro per raccolta, colori, ricorrenze ed eventi giornalieri, indipendente dal modello eventi di Plasma.
+- Corretto il mancato caricamento all'avvio mediante lettura indipendente, tentativi supplementari e aggiornamento della cache locale ogni minuto.
+- Sincronizzazione Google aggiuntiva solo manuale; stati di caricamento/errore/assenza di calendari separati.
+- Inclusi asset WAV e impostazioni dell'avviso sonoro opzionale; aggiornate traduzioni.
+- Setup da sorgente: dipendenze native, compilazione, test pre-installazione, backup e selettore KDE PIM conservato; pacchetto sorgente anziché binario universale.
+- Lettore e avvio a freddo verificati su Fedora 45. Setup integrato e altri sistemi da collaudare.
+
 ### 0.2.22 — 2026-08-27
 
 - Rifiniti gli spazi della pagina **Aspetto**: messaggio introduttivo con margini e opzioni booleane leggermente rientrate.
@@ -53,6 +62,15 @@
 ---
 
 ## English
+
+### 0.2.23 — 2026-12-29
+
+- Native C++ Akonadi API reader with collection filtering, colours, occurrences and all-day events, independent of Plasma's event model.
+- Fixed missing events at login through independent reads, startup retries and one-minute local polling.
+- Additional Google synchronization is manual only; distinct loading, error and missing-selection states.
+- Included optional sound alert WAV and settings; updated translations.
+- Source installer builds and checks the reader locally, backs up the old widget and retains the KDE PIM calendar picker; source archives replace generic binary packages.
+- Native reader and cold login validated on Fedora 45. Integrated installer and other systems pending testing.
 
 ### 0.2.22 — 2026-08-27
 

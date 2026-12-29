@@ -28,17 +28,22 @@ ColumnLayout {
     property bool cfg_showWeekDividersDefault: true
     property alias cfg_highlightTemporalEvents: highlightTemporalEventsCheck.checked
     property bool cfg_highlightTemporalEventsDefault: true
+    property alias cfg_upcomingSoundAlert: upcomingSoundAlertCheck.checked
+    property bool cfg_upcomingSoundAlertDefault: false
     property int cfg_firstDayOfWeek: 1
     property int cfg_firstDayOfWeekDefault: 1
     property int cfg_lookaheadDays: 7
     property int cfg_lookaheadDaysDefault: 7
-    property bool cfg_autoSyncGoogle: true
-    property bool cfg_autoSyncGoogleDefault: true
+    property bool cfg_autoSyncGoogle: false
+    property bool cfg_autoSyncGoogleDefault: false
     property var cfg_enabledCalendarPlugins: ["pimevents"]
     property var cfg_enabledCalendarPluginsDefault: ["pimevents"]
 
     Kirigami.InlineMessage {
         Layout.fillWidth: true
+        Layout.topMargin: Kirigami.Units.smallSpacing
+        Layout.leftMargin: Kirigami.Units.largeSpacing
+        Layout.rightMargin: Kirigami.Units.largeSpacing
         visible: true
         type: Kirigami.MessageType.Information
         text: i18nd(root.trDomain, "Solid uses the selected color scheme. Translucent lets the desktop show through and offers three transparency levels.")
@@ -116,19 +121,33 @@ ColumnLayout {
     CheckBox {
         id: showTitleCheck
         Layout.fillWidth: true
+        Layout.leftMargin: Kirigami.Units.largeSpacing
+        Layout.rightMargin: Kirigami.Units.largeSpacing
         text: i18nd(root.trDomain, "Show title")
     }
 
     CheckBox {
         id: showWeekDividersCheck
         Layout.fillWidth: true
+        Layout.leftMargin: Kirigami.Units.largeSpacing
+        Layout.rightMargin: Kirigami.Units.largeSpacing
         text: i18nd(root.trDomain, "Show weekly dividers")
     }
 
     CheckBox {
         id: highlightTemporalEventsCheck
         Layout.fillWidth: true
+        Layout.leftMargin: Kirigami.Units.largeSpacing
+        Layout.rightMargin: Kirigami.Units.largeSpacing
         text: i18nd(root.trDomain, "Highlight events starting within 15 minutes or in progress")
+    }
+
+    CheckBox {
+        id: upcomingSoundAlertCheck
+        Layout.fillWidth: true
+        Layout.leftMargin: Kirigami.Units.largeSpacing
+        Layout.rightMargin: Kirigami.Units.largeSpacing
+        text: i18nd(root.trDomain, "Play a subtle sound 15 minutes before timed events")
     }
 
     Item { Layout.fillHeight: true }

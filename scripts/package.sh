@@ -1,23 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
-
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="$(python3 - <<'PY' "$ROOT/metadata.json"
-import json,sys
-with open(sys.argv[1],encoding='utf-8') as f:
-    print(json.load(f)['KPlugin']['Version'])
-PY
-)"
+VERSION="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["KPlugin"]["Version"])' "$ROOT/metadata.json")"
 OUTDIR="$ROOT/dist"
-VERSIONED_OUT="$OUTDIR/Simple-Plasma-Agenda-${VERSION}.plasmoid"
-STABLE_OUT="$OUTDIR/Simple-Plasma-Agenda.plasmoid"
-
 mkdir -p "$OUTDIR"
-rm -f "$VERSIONED_OUT" "$STABLE_OUT"
-
+OUT="$OUTDIR/Simple-Plasma-Agenda-${VERSION}-source.zip"
+rm -f "$OUT"
 cd "$ROOT"
-zip -qr "$VERSIONED_OUT" metadata.json contents LICENSE NOTICE.md
-cp -f "$VERSIONED_OUT" "$STABLE_OUT"
-
-printf 'Created: %s\n' "$VERSIONED_OUT"
-printf 'Created: %s\n' "$STABLE_OUT"
+# A source package is portable; the executable is built locally by install.sh.
+zip -qr "$OUT" metadata.json contents native scripts translate LICENSE NOTICE.md README.md CHANGELOG.md TESTING.md CONTRIBUTING.md AI_ASSISTED_DEVELOPMENT.md -x 'contents/bin/*' '*/__pycache__/*'
+printf 'Created: %s\n' "$OUT"
